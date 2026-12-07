@@ -1,34 +1,21 @@
 {
   "timeout": 6000,
   "statusStream": true,
-  "autoSpawnWorker": true,
   "workerTaskStrictness": "strict",
   "notifyOnMindIdle": true,
   "ntfyTopic": "nrk_mangalpete_legion_ai_reminders",
   "mindModel": "openai/gpt-6.2-sol",
   "mindThinkingLevel": "medium",
   "workerModels": [
-    { "model": "opencode-go/deepseek-v4.1-flash", "count": 2, "tier": "flash", "thinkingLevel": "low" },
-    { "model": "opencode-go/deepseek-v4.1-flash", "count": 2, "tier": "strong", "thinkingLevel": "max" }
+    { "model": "opencode-go/deepseek-v4.1-flash", "tier": "flash", "thinkingLevel": "low" },
+    { "model": "opencode-go/deepseek-v4.1-flash", "tier": "strong", "thinkingLevel": "max" }
   ],
   "workerModel": "opencode-go/deepseek-v4.1-flash",
   "workerThinkingLevel": "max",
   "resetTimeout": 5,
-  "workerCount": 3,
   "dashboardEnabled": true,
   "dashboardLogResponses": true,
   "dashboardRetention": 200,
   "dashboardHeartbeatMs": 10000,
-  "dashboardStaleMs": 30000,
-  "burstFlash": {
-    "enabled": true,
-    "model": "opencode-go/deepseek-v4.1-flash",
-    "thinkingLevel": "low",
-    "maxBurst": 5,
-    "idleTtlMs": 180000,
-    "maxTasksPerWorker": 3,
-    "queuePressureThreshold": 1,
-    "spawnWaitMs": 1000,
-    "logDetail": "compact"
-  }
+  "dashboardStaleMs": 30000
 }

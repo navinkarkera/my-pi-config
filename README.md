@@ -25,6 +25,10 @@ bind p run-shell -c '#{pane_current_path}' 'TMUX_PANE=#{pane_id} mindmux start >
 - `mindmux check-stopped --cwd "$PWD"` is the read-only worktree/directory-removal safety guard: it
   answers whether this directory may be removed, and stops nothing itself.
 
+`mindmux start` here runs on-demand: it seeds no Workers, and Mind assigns one only when a task
+needs it. The seeded prewarmed flow (`MINDMUX_ON_DEMAND=0`) and supervisors older than the
+on-demand adapter are unsupported.
+
 `mindmux` owns placement, generations and process lifetime, and passes `MINDMUX_*` plus the
 `PI_MIND_WORKER_*` role identity into every process it launches. The extension keeps what it always
 did — task scheduling, delegation to workers and their results — and speaks the adapter socket plus
