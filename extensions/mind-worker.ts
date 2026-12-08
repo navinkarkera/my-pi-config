@@ -124,8 +124,14 @@ function onDemandMarkerSet(): boolean {
 const MIND_ALLOWED_CODEMODE_TOOLS = ["code_explore"];
 
 const WORKER_TIERS = ["flash", "strong", "reviewer"] as const;
-/** Review-only tier: it owns no tools and reviews only evidence the Mind hands over. */
+/**
+ * Review-only tier: it reviews the evidence the Mind hands over and owns one tool,
+ * read, for narrow verification of paths the Mind names. No shell, writes, search,
+ * git, codemode or delegation, so it can never explore on its own.
+ */
 const REVIEWER_TIER = "reviewer";
+/** The reviewer's whole tool surface: built-in read only. */
+const REVIEWER_ALLOWED_TOOLS: readonly string[] = ["read"];
 /**
  * Reviewer default when no reviewer profile is configured. Provider convention is
  * provider/model; verified against the Pi model catalogue (opencode-go).
@@ -141,16 +147,20 @@ function reviewerRoutingRefusal(): { content: Array<{ type: string; text: string
 	return {
 		content: [{
 			type: "text",
-			text: "Reviewer Workers are review-only: pass intent=\"review\" and hand over evidence gathered by flash Workers (diff, file excerpts, test output). A reviewer has no tools to explore, implement or verify.",
+			text: "Reviewer Workers are review-only: pass intent=\"review\" and hand over the evidence and the files it may check. A reviewer has read only, for focused checks on the files and line ranges you name: no search, shell, edits, test runs, git, codemode or delegation, so it cannot gather evidence, implement or verify on its own.",
 		}],
 		isError: true,
 		details: { code: "REVIEWER_ROUTING" },
 	};
 }
 
-/** Workers reach tools only through codemode; keep the rest active so scripts can call them. Reviewers get no tools. */
+/**
+ * Workers reach tools only through codemode; keep the rest active so scripts can call them.
+ * Reviewers get read and nothing else, even when the caller's default set omits it: no
+ * shell, writes, search, git, codemode or delegation survives the role switch.
+ */
 function workerActiveTools(names: string[], tier?: string | null): string[] {
-	if (tier === REVIEWER_TIER) return [];
+	if (tier === REVIEWER_TIER) return [...REVIEWER_ALLOWED_TOOLS];
 	return [...new Set([...names, "codemode"])];
 }
 /** Hard stop for Git so an interactive or credential-prompting command cannot wedge the session. */
@@ -2894,7 +2904,7 @@ async function executeFanout(
 		return {
 			content: [{
 				type: "text",
-				text: "Reviewer Workers are review-only: fanout cannot hand over the evidence they need. Gather evidence with flash Workers, then delegate one review with intent=\"review\" to the reviewer.",
+				text: "Reviewer Workers are review-only: fanout lanes are repository work, not a review verdict. Delegate one review with intent=\"review\" and hand over the evidence; it reads only the focused files you name.",
 			}],
 			isError: true,
 			details: { code: "REVIEWER_ROUTING" },
@@ -3078,7 +3088,7 @@ async function executeFanout(
 			workerId: Type.Optional(Type.String({ description: "The assigned Worker id (from worker op=\"assign\" or op=\"list\"). Required for a single task." })),
 			tier: Type.Optional(Type.String({ description: "Worker tier filter: 'flash', 'strong', or 'reviewer' for evidence-only review (requires intent='review'). Optional; the Worker id decides the target." })),
 			strategy: Type.Optional(Type.String({ description: "Routing strategy: 'single' (default, one task to one worker), 'auto' or 'fanout' (auto-decompose and fan out to all idle workers). Intent alone does NOT trigger fanout." })),
-			intent: Type.Optional(Type.String({ description: "Task intent: 'review', 'explore', 'test', 'debug', 'implement'. Only selects lane type when strategy is 'auto' or 'fanout'. Does NOT trigger fanout by itself. Must be 'review' when the target is a reviewer-tier Worker. For an actual review, gather evidence with flash (fanout or delegates), then delegate to a reviewer; review-intent fanout lanes are not the reviewer verdict. Inferred from task keywords when fanout is active." })),
+			intent: Type.Optional(Type.String({ description: "Task intent: 'review', 'explore', 'test', 'debug', 'implement'. Only selects lane type when strategy is 'auto' or 'fanout'. Does NOT trigger fanout by itself. Must be 'review' when the target is a reviewer-tier Worker. For an actual review, delegate straight to a reviewer when you already have the evidence and know the relevant paths; otherwise gather evidence with flash (fanout or delegates) first. Review-intent fanout lanes are not the reviewer verdict. Inferred from task keywords when fanout is active." })),
 		}),
 		async execute(_toolCallId, params, signal, onUpdate, ctx) {
 			// ── Auto Fanout Router ──
@@ -3215,7 +3225,7 @@ async function executeFanout(
 			reset: Type.Optional(Type.Boolean({ description: "Clear the assigned Worker's conversation context before dispatching this task. Requires an idle Worker; a reset never spawns one." })),
 			workerId: Type.Optional(Type.String({ description: "The assigned Worker id (from worker op=\"assign\" or op=\"list\"). Required." })),
 			tier: Type.Optional(Type.String({ description: "Worker tier filter: 'flash', 'strong', or 'reviewer' for evidence-only review (requires intent='review'). Optional; the Worker id decides the target." })),
-			intent: Type.Optional(Type.String({ description: "Reviewer gating: pass 'review' for a reviewer-tier Worker; other values are refused for that tier. Put the flash-gathered evidence in task/plan/context." })),
+			intent: Type.Optional(Type.String({ description: "Reviewer gating: pass 'review' for a reviewer-tier Worker; other values are refused for that tier. Put the evidence and the files it may check in task/plan/context." })),
 		}),
 		async execute(_toolCallId, params, signal, onUpdate, ctx) {
 			// ── Role guard: only mind mode ──
@@ -3336,12 +3346,12 @@ async function executeFanout(
 			"Assign another Worker only when no suitable Worker is idle and separate work benefits from it.",
 			"Use worker op=\"list\" when you need to check this Mind's assignments and whether each Worker is connected.",
 			"Do not close a Worker just because a task finished. Close when the user asks, when the Worker is genuinely not needed for foreseeable work or its capacity is needed, or when it is unusable; close loses any in-flight task.",
-			"Reviewers are review-only: assign tier=\"reviewer\" only for a review, hand over flash-gathered evidence, and delegate with intent=\"review\". A reviewer has no tools and cannot explore, implement or verify.",
+			"Reviewers are review-only: assign tier=\"reviewer\" only for a review, delegate with intent=\"review\", and hand over the evidence plus the files it may check. It reads only those focused files: it cannot search, run shell commands or tests, edit, use git/codemode, or gather evidence and delegate on its own.",
 		],
 		defaultActive: false,
 		parameters: Type.Object({
 			op: Type.String({ description: "'assign', 'list' or 'close'" }),
-			tier: Type.Optional(Type.String({ description: "assign: 'flash' (default), 'strong', or 'reviewer' (review-only; no tools)" })),
+			tier: Type.Optional(Type.String({ description: "assign: 'flash' (default), 'strong', or 'reviewer' (review-only; read for focused checks on files you name)" })),
 			model: Type.Optional(Type.String({ description: "assign: exact model id; defaults to the configured tier profile" })),
 			thinking: Type.Optional(Type.String({ description: "assign: thinking level; defaults to the tier profile" })),
 			workerId: Type.Optional(Type.String({ description: "close: the assigned worker id" })),
@@ -3362,7 +3372,7 @@ async function executeFanout(
 				}
 				const a = result.assignment;
 				const reviewerHint = a.tier === REVIEWER_TIER
-					? ` Reviewer Workers are review-only: delegate with intent="review" and hand over flash-gathered evidence (diff, file excerpts, test output). It has no tools and cannot explore the repository.`
+					? ` Reviewer Workers are review-only: delegate with intent="review", hand over the evidence (diff, file excerpts, test output) and name the files it may check. It can read those focused files for its own checks, but cannot search, run shell commands or tests, edit, use git/codemode or delegate.`
 					: "";
 				return {
 					content: [{
@@ -3499,19 +3509,20 @@ async function executeFanout(
 	});
 
 	pi.on("before_agent_start", async (event) => {
-		// ── Reviewer worker: evidence-only, no tools, never explores ──
+		// ── Reviewer worker: evidence plus read-only verification, never explores ──
 		if ((currentRole === "worker" || launcherBootHint === "worker") && LAUNCHER_WORKER_TIER === REVIEWER_TIER) {
-			// Re-assert the empty set: a tool registered mid-session must not reach a reviewer either.
-			pi.setActiveTools([]);
+			// Re-assert the allowlist: a tool registered mid-session must not reach a reviewer either.
+			pi.setActiveTools(workerActiveTools(defaultTools ?? [], REVIEWER_TIER));
 			return {
 				systemPrompt:
 					event.systemPrompt +
-					"\n\n[REVIEWER WORKER MODE — Evidence only]\n" +
-					"You are the reviewer-tier Worker. You review ONLY the evidence the Mind hands you in the task, plan and context fields: diffs, file excerpts, test output and summaries gathered by flash Workers.\n" +
-					"You have no tools. You cannot read files, search the repository, run shell commands, edit, or dispatch Workers. Never claim you inspected a file or ran a command.\n" +
-					"If the evidence is insufficient, do not guess and do not review around the gap. State exactly what a flash Worker must gather (path and line range, or command and expected output), then stop with \"MORE EVIDENCE NEEDED\".\n" +
+					"\n\n[REVIEWER WORKER MODE — Evidence and focused reads]\n" +
+					"You are the reviewer-tier Worker. You review the evidence the Mind hands you in the task, plan and context fields (diffs, file excerpts, test output, summaries) together with the specific files it names, which you may read yourself.\n" +
+					"Your only tool is read. Focused file checks are part of review: open the paths and line ranges the Mind names, or a short span you need to confirm a quoted line, and cite what you read. Independent evidence gathering is not yours: no searching, test runs or broad repository reading.\n" +
+					"You have no shell, writes, edits, search, test runs, git, codemode or delegation. Never claim you ran a command, searched the repository, or inspected a file you did not read.\n" +
+					"If the evidence is insufficient and the gap needs a search, a test run or many files, do not guess and do not review around it. State exactly what a flash Worker must gather (path and line range, or command and expected output), then stop with \"MORE EVIDENCE NEEDED\".\n" +
 					"Otherwise return only a review in this shape:\n" +
-					"  • **Findings**: severity (critical/high/medium/low), confidence, evidence (quote file:line from the handed evidence).\n" +
+					"  • **Findings**: severity (critical/high/medium/low), confidence, evidence (quote file:line from the handed evidence or from your own focused read).\n" +
 					"  • **Risks/Unknowns**: what this evidence cannot establish.\n" +
 					"  • **Verdict**: approve or needs work. Recommendations only — no edits, no implementation, no verification commands run by you.\n",
 			};
@@ -3589,17 +3600,19 @@ async function executeFanout(
 					? "Strong tier: architecture, deep debugging, ambiguous requirements, and correctness-sensitive reasoning. Strong may use implementation tools (bash, edit, write) through codemode.\n" +
 					  "Flash tier: scoped implementation, searches, test runs, and straightforward fixes. Prefer flash for anything that does NOT need strong's deeper reasoning.\n"
 					: "") +
-				"Reviewer tier (reviews only): it reviews evidence you hand over and has no tools — no read, search, shell, edit, git or delegation. Use it only for review. For an actual review request, prefer this evidence→reviewer path over fanout's review intent and over any strong-tier review lane: a strong review, including fanout's deep-review lane, is evidence, not the reviewer verdict. First delegate to flash to gather the diff, relevant file excerpts and test output (use fanout with intent=\"explore\", or single flash delegates, when parallel gathering helps), then hand that evidence in task/plan/context to a reviewer: assign worker op=\"assign\" tier=\"reviewer\" and delegate with intent=\"review\". Never give implementation, exploration or verification to a reviewer. If it returns MORE EVIDENCE NEEDED, dispatch exactly that to flash, then re-delegate to the same reviewer with reset:true when the old evidence is superseded. With no reviewer profile configured, its default model is " + REVIEWER_DEFAULT_MODEL + ".\n" +
+				"Reviewer tier (reviews only): it reviews the evidence you hand over and owns one tool, read, for focused file checks — opening the specific files and line ranges you name, or a short span needed to confirm a quoted line. That focused checking is review work; independent evidence gathering is not: it has no search, shell, edits, test runs, git, codemode or delegation, and it must not gather a diff, explore the repository or run tests on its own. Use it only for review, never for implementation or evidence gathering. For an actual review request, prefer this evidence→reviewer path over fanout's review intent and over any strong-tier review lane: a strong review, including fanout's deep-review lane, is evidence, not the reviewer verdict. When you already have enough evidence and know the relevant paths, delegate straight to a reviewer: assign worker op=\"assign\" tier=\"reviewer\", delegate with intent=\"review\", hand the evidence in task/plan/context and name the files it may check. Otherwise delegate to flash first for the diff, relevant file excerpts, test output or intensive exploration (use fanout with intent=\"explore\", or single flash delegates, when parallel gathering helps), then hand that evidence to the reviewer the same way. Named paths are guidance for its focused reads, not an enforced boundary. If it returns MORE EVIDENCE NEEDED or names files or commands flash must gather, dispatch exactly that to flash, then re-delegate to the same reviewer with reset:true when the old evidence is superseded. With no reviewer profile configured, its default model is " + REVIEWER_DEFAULT_MODEL + ".\n" +
 				planSection,
 		};
 	});
 
 	pi.on("tool_call", async (event) => {
-		// Reviewer tier: no tools at all. Its evidence is whatever the Mind handed over.
+		// Reviewer tier: built-in read only, for the files the Mind named. Everything else is
+		// blocked here, including nested calls, so no path can hand a reviewer another tool.
 		if (currentRole === "worker" && LAUNCHER_WORKER_TIER === REVIEWER_TIER) {
+			if (REVIEWER_ALLOWED_TOOLS.includes(event.toolName)) return;
 			return {
 				block: true,
-				reason: "Reviewer Workers have no tools: review only the evidence the Mind handed over. State what a flash Worker must gather instead of exploring.",
+				reason: "Reviewer Workers may only use read, for focused checks on the files the Mind named: no search, shell, edits, test runs, git, codemode or delegation. State what a flash Worker must gather instead of exploring.",
 			};
 		}
 		// Workers reach tools only through scripts: allow codemode and its nested calls

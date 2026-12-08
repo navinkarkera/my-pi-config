@@ -8,7 +8,8 @@
   "mindThinkingLevel": "medium",
   "workerModels": [
     { "model": "opencode-go/deepseek-v4.1-flash", "tier": "flash", "thinkingLevel": "low" },
-    { "model": "opencode-go/deepseek-v4.1-flash", "tier": "strong", "thinkingLevel": "max" }
+    { "model": "opencode-go/deepseek-v4.1-flash", "tier": "strong", "thinkingLevel": "max" },
+    { "model": "opencode-go/glm-5.3-flash", "tier": "reviewer", "thinkingLevel": "high" }
   ],
   "workerModel": "opencode-go/deepseek-v4.1-flash",
   "workerThinkingLevel": "max",
