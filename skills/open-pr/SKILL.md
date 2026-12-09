@@ -1,8 +1,6 @@
 ---
 name: open-pr
 description: Write a PR description using conversation context and open PR creation in browser.
-disable-model-invocation: true
-allowed-tools: Read, Bash, Glob, Grep
 ---
 
 <!-- This is a starting point. Customize the template and guidelines to match your team's PR conventions. -->
@@ -24,19 +22,17 @@ allowed-tools: Read, Bash, Glob, Grep
 Use this template:
 
 ```markdown
-## Summary
+**Description**
 
 [1-2 sentences: what this PR does and why]
 
-## Changes
+**Test instructions**
 
-- [Key change 1]
-- [Key change 2]
-- [Key change 3]
+[Step by step instructions to manually test changes]
 
-## Testing
+**Related tickets**
 
-[How you verified it works]
+[Link github issue]
 ```
 
 Guidelines:
@@ -46,14 +42,15 @@ Guidelines:
 - Use the conversation context to inform the description
 - Include before/after comparisons for UI or performance changes
 - Be direct and to the point
+- Avoid telling reviewer to run tests to test, it is already covered by CI, give real test instructions.
 
 ## Create the PR
 
 1. Write a short PR title (max 72 characters)
 
-2. Ensure the branch is pushed:
+2. Ensure the branch is pushed, we have our fork named `opencraft` locally.:
    ```bash
-   git push -u origin HEAD
+   git push -u opencraft HEAD
    ```
 
 3. Open PR creation in browser (do NOT create directly):

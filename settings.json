@@ -1,6 +1,6 @@
 {
   "quietStartup": true,
-  "lastChangelogVersion": "1.6.1",
+  "lastChangelogVersion": "1.8.0",
   "defaultProvider": "openai",
   "defaultModel": "gpt-6-luna",
   "defaultThinkingLevel": "medium",
@@ -13,14 +13,15 @@
   "enabledModels": [
     "openai/gpt-6.1-sol",
     "openai/gpt-6.2-sol",
-    "openai/gpt-6.2-astra"
+    "openai/gpt-6.2-astra",
+    "opencode-go/glm-5.3"
   ],
   "enableSkillCommands": true,
   "packages": [
     "npm:pi-web-access",
-    "npm:@codexstar/pi-listen",
     "git:github.com/DietrichGebert/ponytail",
-    "npm:@ff-labs/pi-fff"
+    "npm:@ff-labs/pi-fff",
+    "git:github.com/blader/humanizeR"
   ],
   "hideThinkingBlock": true,
   "steeringMode": "one-at-a-time",
@@ -34,7 +35,6 @@
     "language": "en",
     "scope": "global",
     "backend": "local",
-    "localModel": "parakeet-v2",
     "toggleShortcut": "ctrl+shift+v",
     "ttsEnabled": false,
     "ttsBackend": "local",
