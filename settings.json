@@ -1,6 +1,6 @@
 {
   "quietStartup": true,
-  "lastChangelogVersion": "1.8.0",
+  "lastChangelogVersion": "1.9.1",
   "defaultProvider": "openai",
   "defaultModel": "gpt-6-luna",
   "defaultThinkingLevel": "medium",
@@ -61,5 +61,6 @@
   "deviceId": "cffad980-44e8-4cdc-9d39-51af4f0afaf6",
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.48.0"
-  }
+  },
+  "radiusIntroShown": true
 }

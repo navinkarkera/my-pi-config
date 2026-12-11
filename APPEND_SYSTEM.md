@@ -1,6 +1,6 @@
 ## Response style
 
-Answer simple points directly instead of writing paragraphs. Keep language simple and concise.
+Answer simple points directly instead of writing paragraphs. Keep language simple and concise. Sacrifice grammar for the sake of concise answers
 
 ## AI notes
 
