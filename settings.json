@@ -1,6 +1,6 @@
 {
   "quietStartup": true,
-  "lastChangelogVersion": "1.9.1",
+  "lastChangelogVersion": "1.10.0",
   "defaultProvider": "openai",
   "defaultModel": "gpt-6-luna",
   "defaultThinkingLevel": "medium",
@@ -13,8 +13,8 @@
   "enabledModels": [
     "openai/gpt-6.1-sol",
     "openai/gpt-6.2-sol",
-    "openai/gpt-6.2-astra",
-    "opencode-go/glm-5.3"
+    "opencode-go/glm-5.3",
+    "openai/gpt-6.3-astra"
   ],
   "enableSkillCommands": true,
   "packages": [
