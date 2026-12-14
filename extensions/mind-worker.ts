@@ -12,6 +12,7 @@ import { parseGitArgs } from "../lib/mind-worker/git-command.mjs";
 // MINDMUX_ADAPTER_SOCKET and MINDMUX_MANIFEST are both set.
 import {
 	appendEditorDraft as appendMindmuxDraft,
+	conversationEntries as mindmuxConversationEntries,
 	createMindmuxClient,
 	instanceLabel as mindmuxInstanceLabel,
 	mindmuxEnvProblem,
@@ -1927,9 +1928,11 @@ function stopMindmuxDraft(): void {
  * control file keeps carrying the real Mind task readiness, then Go is told ready.
  * A draft that cannot listen never registers the Mind as ready.
  */
-async function startMindmuxRuntime(cwd: string, ctx: ExtensionContext, epoch: number): Promise<void> {
+async function startMindmuxRuntime(cwd: string, ctx: ExtensionContext, epoch: number, pi: ExtensionAPI): Promise<void> {
 	const mindmux = readMindmuxEnv();
 	if (!mindmux) return;
+	/** A replaced or stopped Mind must never answer for the old session. */
+	const owned = () => currentRole === "mind" && mindEpoch === epoch;
 	if (!mindmux.draftSocket) {
 		const message = "MINDMUX_DRAFT_SOCKET is not set: no draft, so no ready registration";
 		mindmuxStartupError = message;
@@ -1942,21 +1945,35 @@ async function startMindmuxRuntime(cwd: string, ctx: ExtensionContext, epoch: nu
 		const draft = await startMindmuxDraftSocket({
 			socketPath: mindmux.draftSocket,
 			append: (text: string) => {
-				// A replaced or stopped Mind must never write into the new session's draft.
-				if (currentRole !== "mind" || mindEpoch !== epoch) {
-					throw new Error("mind is not the active draft owner");
-				}
+				if (!owned()) throw new Error("mind is not the active draft owner");
 				appendMindmuxDraft(ctx.ui, text);
+			},
+			submit: (text: string) => {
+				if (!owned()) throw new Error("mind is not the active submit owner");
+				// Pi's own submission path, no second queue: idle starts a turn, streaming queues
+				// a follow-up. sendUserMessage is fire-and-forget: Pi validates and reports later
+				// in its own TUI, so "submitted" is a handoff, never an acceptance. No retry.
+				// No template expansion: external text is literal user text, never a command.
+				pi.sendUserMessage(text, { deliverAs: "followUp" });
+				return "submitted";
+			},
+			snapshot: () => {
+				if (!owned()) throw new Error("mind is not the active snapshot owner");
+				// The active branch of the live SessionManager, not logs or other branches.
+				return {
+					sessionId: ctx.sessionManager.getSessionId(),
+					entries: mindmuxConversationEntries(ctx.sessionManager.getBranch()),
+				};
 			},
 			onError: (err: unknown) => logDiag("warn", `[mindmux] draft socket error: ${errorMessage(err)}`),
 		});
-		if (currentRole !== "mind" || mindEpoch !== epoch) {
+		if (!owned()) {
 			draft.close();
 			return;
 		}
 		mindmuxDraft = draft;
 		await createMindmuxClient(process.env).ready(mindmux.draftSocket);
-		if (currentRole !== "mind" || mindEpoch !== epoch) {
+		if (!owned()) {
 			stopMindmuxDraft();
 			return;
 		}
@@ -1973,7 +1990,7 @@ async function startMindmuxRuntime(cwd: string, ctx: ExtensionContext, epoch: nu
 	}
 }
 
-function startMindServer(cwd: string, ctx: ExtensionContext): void {
+function startMindServer(cwd: string, ctx: ExtensionContext, pi: ExtensionAPI): void {
 	const socketPath = getSocketPath(cwd);
 	ensureDir(dirname(socketPath));
 	const epoch = ++mindEpoch;
@@ -2225,7 +2242,7 @@ function startMindServer(cwd: string, ctx: ExtensionContext): void {
 			const adapterEnv = Boolean((process.env.MINDMUX_ADAPTER_SOCKET ?? "").trim() || (process.env.MINDMUX_MANIFEST ?? "").trim());
 			if (readMindmuxEnv()) {
 				// Go mode becomes ready only after the draft listens and Go ACKs ready.
-				void startMindmuxRuntime(cwd, ctx, epoch);
+				void startMindmuxRuntime(cwd, ctx, epoch, pi);
 			} else if (!adapterEnv) {
 				// Standalone (no Go adapter): the worker socket remains the readiness gate.
 				writeControlFileReady(cwd);
@@ -2614,7 +2631,7 @@ async function activateMindRole(ctx: ExtensionContext, pi: ExtensionAPI): Promis
 	if (!defaultTools) defaultTools = pi.getActiveTools();
 	pi.setActiveTools(MIND_ALLOWED_TOOLS);
 	currentRole = "mind";
-	startMindServer(ctx.cwd, ctx);
+	startMindServer(ctx.cwd, ctx, pi);
 	startDashboardHeartbeat(ctx.cwd);
 	await setModelFromId(pi, ctx, config.mindModel);
 	if (config.mindThinkingLevel) pi.setThinkingLevel(config.mindThinkingLevel);
@@ -3771,7 +3788,7 @@ async function executeFanout(
 			pi.setActiveTools(MIND_ALLOWED_TOOLS);
 			const { config } = loadConfig();
 			if (config.mindThinkingLevel) pi.setThinkingLevel(config.mindThinkingLevel);
-			startMindServer(ctx.cwd, ctx);
+			startMindServer(ctx.cwd, ctx, pi);
 			ctx.ui.notify("Mind role restored (on-demand workers)", "info");
 		}
 	});
