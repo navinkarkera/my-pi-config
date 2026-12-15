@@ -452,6 +452,12 @@ let lastDashboardStatus = "";
 let lastDashboardCwd = "";
 /** A low-level Mind run is live. Only agent_settled proves Mind is ready again. */
 let mindRunLive = false;
+/** Authoritative Mind activity latch shared with workmux status; undefined until first publish. */
+let publishedActivity: number | undefined;
+
+function currentMindActivity(): number {
+	return publishedActivity ?? (mindRunLive || hasPendingWork() ? 1 : 0);
+}
 
 // ── Mindmux pool pin ──────────────────────────────────────────────────────────
 
@@ -1960,9 +1966,18 @@ async function startMindmuxRuntime(cwd: string, ctx: ExtensionContext, epoch: nu
 			snapshot: () => {
 				if (!owned()) throw new Error("mind is not the active snapshot owner");
 				// The active branch of the live SessionManager, not logs or other branches.
+				const contextUsage = ctx.getContextUsage();
 				return {
 					sessionId: ctx.sessionManager.getSessionId(),
 					entries: mindmuxConversationEntries(ctx.sessionManager.getBranch()),
+					working: currentMindActivity() > 0,
+					...(contextUsage ? {
+						contextUsage: {
+							tokens: contextUsage.tokens,
+							contextWindow: contextUsage.contextWindow,
+							percent: contextUsage.percent,
+						},
+					} : {}),
 				};
 			},
 			onError: (err: unknown) => logDiag("warn", `[mindmux] draft socket error: ${errorMessage(err)}`),
@@ -2720,9 +2735,8 @@ async function activateWorkerRole(ctx: ExtensionContext, pi: ExtensionAPI): Prom
 export default function mindWorkerExtension(pi: ExtensionAPI) {
 	// workmux shows "done" when the activity count reaches 0. Only the settled gate below
 	// may say that; a busy worker or a run still to come is never finished work.
-	// The last answer is latched: in the gap between a worker result arriving and the run
-	// that processes it, nothing may re-derive "0" from the pool being empty.
-	let publishedActivity: number | undefined;
+	// The last answer is latched in publishedActivity: in the gap between a worker result
+	// arriving and the run that processes it, nothing may re-derive "0" from an empty pool.
 	const publishMindActivity = (activeCount: number) => {
 		publishedActivity = activeCount;
 		pi.events.emit("suba:activity", { activeCount });
@@ -2731,7 +2745,7 @@ export default function mindWorkerExtension(pi: ExtensionAPI) {
 	// latch, and derive startup state only before Mind has published anything.
 	pi.events.on("suba:activity:request", () => {
 		if (currentRole !== "mind") return;
-		publishMindActivity(publishedActivity ?? (mindRunLive || hasPendingWork() ? 1 : 0));
+		publishMindActivity(currentMindActivity());
 	});
 
 	pi.registerCommand("be-mind", {
