@@ -19,7 +19,16 @@
   "enableSkillCommands": true,
   "packages": [
     "npm:pi-web-access",
-    "git:github.com/DietrichGebert/ponytail",
+    {
+      "source": "git:github.com/DietrichGebert/ponytail",
+      "skills": [
+        "!skills/ponytail-review",
+        "!skills/ponytail-audit",
+        "!skills/ponytail-help",
+        "!skills/ponytail-gain",
+        "!skills/ponytail-debt"
+      ]
+    },
     "npm:@ff-labs/pi-fff",
     "git:github.com/blader/humanizeR"
   ],
