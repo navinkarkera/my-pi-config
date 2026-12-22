@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { CustomEditor, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { parseGitArgs } from "../lib/mind-worker/git-command.mjs";
+import { parseGitArgs } from "./git-command.mjs";
 // The Go adapter seam: the only host. Every export is inert unless
 // MINDMUX_ADAPTER_SOCKET and MINDMUX_MANIFEST are both set.
 import {
@@ -19,9 +19,9 @@ import {
 	readMindmuxEnv,
 	scopedTaskId as mindmuxScopedTaskId,
 	startDraftSocket as startMindmuxDraftSocket,
-} from "../lib/mind-worker/mindmux-host.mjs";
+} from "./mindmux-host.mjs";
 // Pi's package entry does not export the ThinkingLevel union; the helper owns it.
-import { resolveThinkingLevel, type ThinkingLevel } from "../lib/mind-worker/thinking-level.mjs";
+import { resolveThinkingLevel, type ThinkingLevel } from "./thinking-level.mjs";
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);

@@ -1,6 +1,6 @@
 // Test-only ESM resolution for the real extension.
 //
-// extensions/mind-worker.ts imports two bare specifiers that cannot resolve from
+// extensions/mind-worker/index.ts imports two bare specifiers that cannot resolve from
 // this repo (package.json is {} and there is no node_modules):
 //   - @earendil-works/pi-coding-agent
 //   - typebox
@@ -109,7 +109,7 @@ export function installPiResolver() {
 		packageDir,
 		piEntry,
 		typeboxEntry: boxEntry,
-		// Pi's own CLI entry, as mind-worker.ts derives it: getPackageDir()/dist/cli.js.
+		// Pi's own CLI entry, as mind-worker/index.ts derives it: getPackageDir()/dist/cli.js.
 		cliPath: join(packageDir, "dist", "cli.js"),
 	};
 	return installed;
@@ -129,4 +129,4 @@ export function realPiAvailability() {
 }
 
 /** Extension module URL; the caller appends a cache-busting query per instance. */
-export const EXTENSION_URL = new URL("../../../../extensions/mind-worker.ts", import.meta.url).href;
+export const EXTENSION_URL = new URL("../../index.ts", import.meta.url).href;

@@ -16,7 +16,7 @@ import { installPiResolver } from "./support/pi-resolver.mjs";
 
 installPiResolver();
 
-const NVIM_EXTENSION = new URL("../../../extensions/pi-nvim.ts", import.meta.url).href;
+const NVIM_EXTENSION = new URL("../../pi-nvim.ts", import.meta.url).href;
 const SOCKETS_DIR = "/tmp/pi-nvim-sockets";
 const LATEST_LINK = "/tmp/pi-nvim-latest.sock";
 const MINDMUX_KEYS = ["MINDMUX_ADAPTER_SOCKET", "MINDMUX_MANIFEST", "MINDMUX_GENERATION", "MINDMUX_SESSION_ID"];

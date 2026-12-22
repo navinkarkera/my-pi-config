@@ -14,7 +14,7 @@ import { installPiResolver } from "./support/pi-resolver.mjs";
 
 installPiResolver();
 
-const WORKMUX_URL = new URL("../../../extensions/workmux-status.ts", import.meta.url).href;
+const WORKMUX_URL = new URL("../../workmux-status.ts", import.meta.url).href;
 
 function assistant(text, stopReason = "stop") {
 	return { role: "assistant", content: [{ type: "text", text }], stopReason };
