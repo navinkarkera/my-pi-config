@@ -111,6 +111,7 @@ function createApp(options = {}) {
   const state = makeState(options.state);
   const ctx = makeCtx(state, options.ctx);
   const handlers = new Map();
+  const eventHandlers = new Map();
   const sent = [];
   const notices = [];
   const pi = {
@@ -119,6 +120,18 @@ function createApp(options = {}) {
       list.push(handler);
       handlers.set(name, list);
       return () => {};
+    },
+    events: {
+      on(name, handler) {
+        const list = eventHandlers.get(name) ?? [];
+        list.push(handler);
+        eventHandlers.set(name, list);
+        return () => {
+          const current = eventHandlers.get(name) ?? [];
+          const index = current.indexOf(handler);
+          if (index !== -1) current.splice(index, 1);
+        };
+      },
     },
     sendUserMessage(content, sendOptions) {
       if (options.sendThrows) throw new Error("send failed");
@@ -137,6 +150,12 @@ function createApp(options = {}) {
   async function fire(name, event = {}, eventCtx = ctx) {
     for (const handler of handlers.get(name) ?? []) {
       await handler(event, eventCtx);
+    }
+  }
+
+  function emitEvent(name, event) {
+    for (const handler of [...(eventHandlers.get(name) ?? [])]) {
+      handler(event);
     }
   }
 
@@ -184,6 +203,7 @@ function createApp(options = {}) {
     notices,
     pi,
     fire,
+    emitEvent,
     start,
     shutdown,
     dispose,
@@ -367,6 +387,7 @@ function assertSnapshotShape(snapshot, sessionId) {
   assert.ok(Array.isArray(snapshot.entries));
   assert.equal(typeof snapshot.model, "string");
   assert.equal(typeof snapshot.working, "boolean");
+  assert.equal(typeof snapshot.runningSubagents, "number");
   assert.equal(typeof snapshot.queued, "number");
   assert.equal(typeof snapshot.needsInput, "boolean");
 }
@@ -454,6 +475,7 @@ test("hello authenticates, snapshot is bounded and only user/assistant text, syn
     assert.equal(first.position, "a1");
     assert.equal(first.model, "test/model-a");
     assert.equal(first.working, false);
+    assert.equal(first.runningSubagents, 0);
     assert.equal(first.queued, 0);
     assert.equal(first.needsInput, false);
     assert.equal(first.contextPercent, 10);
@@ -866,6 +888,72 @@ test("private socket lifecycle: live endpoint is never unlinked, shutdown cleans
     assert.notEqual(second.generation, first.generation);
     assert.equal(second.seq, 1);
     assert.equal(second.sessionId, first.sessionId);
+    client2.close();
+  });
+});
+
+test("snapshot stays working while any subagent runs and counts concurrent/failed/resumed top-level agents", async () => {
+  await withApp({ state: { sessionId: "session-subagents" } }, async (app) => {
+    const client = await connectClient(app.socketPath);
+    let snap = await hello(client, app.token);
+    assert.equal(snap.working, false);
+    assert.equal(snap.runningSubagents, 0);
+
+    // Background creation alone is not a running agent; failed/malformed ids do not count.
+    app.emitEvent("subagents:created", { id: "a", isBackground: true });
+    app.emitEvent("subagents:failed", { id: "never-started", status: "stopped" });
+    app.emitEvent("subagents:started", {});
+    app.emitEvent("subagents:started", null);
+    client.send({ type: "sync" });
+    snap = await client.waitForSnapshot(() => true, { minSeq: snap.seq });
+    assert.equal(snap.working, false);
+    assert.equal(snap.runningSubagents, 0);
+
+    // A background agent keeps the snapshot working after the parent turn settles.
+    app.state.idle = false;
+    await app.fire("agent_start");
+    app.emitEvent("subagents:started", { id: "a", type: "flash" });
+    snap = await client.waitForSnapshot((m) => m.working === true && m.runningSubagents === 1, { minSeq: snap.seq });
+    app.state.idle = true;
+    await app.fire("agent_settled");
+    snap = await client.waitForSnapshot((m) => m.working === true && m.runningSubagents === 1, { minSeq: snap.seq });
+    app.emitEvent("subagents:completed", { id: "a", status: "completed" });
+    snap = await client.waitForSnapshot((m) => m.working === false && m.runningSubagents === 0, { minSeq: snap.seq });
+
+    // Concurrent agents: only the last completion clears working.
+    app.emitEvent("subagents:started", { id: "a", type: "flash" });
+    app.emitEvent("subagents:started", { id: "b", type: "strong" });
+    snap = await client.waitForSnapshot((m) => m.runningSubagents === 2 && m.working === true, { minSeq: snap.seq });
+    app.emitEvent("subagents:completed", { id: "a", status: "completed" });
+    snap = await client.waitForSnapshot((m) => m.runningSubagents === 1 && m.working === true, { minSeq: snap.seq });
+    app.emitEvent("subagents:failed", { id: "b", status: "stopped" });
+    snap = await client.waitForSnapshot((m) => m.runningSubagents === 0 && m.working === false, { minSeq: snap.seq });
+
+    // Duplicate completion is idempotent; resuming the same id counts again.
+    app.emitEvent("subagents:completed", { id: "b", status: "completed" });
+    app.emitEvent("subagents:started", { id: "b", type: "strong" });
+    snap = await client.waitForSnapshot((m) => m.runningSubagents === 1 && m.working === true, { minSeq: snap.seq });
+    app.emitEvent("subagents:failed", { id: "b", status: "error" });
+    snap = await client.waitForSnapshot((m) => m.runningSubagents === 0 && m.working === false, { minSeq: snap.seq });
+
+    // Parent-only activity preserves the pre-existing working semantics.
+    app.state.idle = false;
+    await app.fire("agent_start");
+    snap = await client.waitForSnapshot((m) => m.working === true && m.runningSubagents === 0, { minSeq: snap.seq });
+    app.state.idle = true;
+    await app.fire("agent_settled");
+    snap = await client.waitForSnapshot((m) => m.working === false && m.runningSubagents === 0, { minSeq: snap.seq });
+
+    // Shutdown/reload clears any tracked ids with the binding.
+    app.emitEvent("subagents:started", { id: "a", type: "flash" });
+    snap = await client.waitForSnapshot((m) => m.runningSubagents === 1, { minSeq: snap.seq });
+    client.close();
+    await app.shutdown();
+    await app.start();
+    const client2 = await connectClient(app.socketPath);
+    const reopened = await hello(client2, app.token);
+    assert.equal(reopened.working, false);
+    assert.equal(reopened.runningSubagents, 0);
     client2.close();
   });
 });

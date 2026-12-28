@@ -34,12 +34,23 @@ function execWithPrompt(args: string[], prompt: PendingPrompt): Promise<number> 
 export default function (pi: ExtensionAPI) {
   let sessionActive = false;
   let parentWorking = false;
+  const runningSubagents = new Set<string>();
   let writes = Promise.resolve();
   let pendingPrompt: PendingPrompt | undefined;
 
-  function setStatus(status: string) {
+  function subagentId(event: unknown): string | null {
+    if (!event || typeof event !== "object") return null;
+    const id = (event as { id?: unknown }).id;
+    return typeof id === "string" && id.length > 0 ? id : null;
+  }
+
+  function isBusy() {
+    return parentWorking || runningSubagents.size > 0;
+  }
+
+  function setStatus(status: string, takePrompt = true) {
     // A pending prompt rides the next `working` report.
-    const prompt = status === "working" ? pendingPrompt : undefined;
+    const prompt = takePrompt && status === "working" ? pendingPrompt : undefined;
     if (prompt) pendingPrompt = undefined;
     // Event bus callbacks are not awaited by pi. Serialize external writes so an
     // older command cannot finish after a newer status and overwrite it.
@@ -74,10 +85,33 @@ export default function (pi: ExtensionAPI) {
     return false;
   }
 
+  async function syncStatus() {
+    await setStatus(isBusy() ? "working" : "done", false);
+  }
+
+  pi.events.on("subagents:started", (event: unknown) => {
+    if (!sessionActive) return;
+    const id = subagentId(event);
+    if (!id) return;
+    runningSubagents.add(id);
+    void setStatus("working", false);
+  });
+
+  function subagentFinished(event: unknown) {
+    if (!sessionActive) return;
+    const id = subagentId(event);
+    if (!id || !runningSubagents.delete(id)) return;
+    void syncStatus();
+  }
+
+  pi.events.on("subagents:completed", subagentFinished);
+  pi.events.on("subagents:failed", subagentFinished);
+
   pi.on("session_start", async (_event, ctx) => {
     sessionActive = false;
     await writes;
     pendingPrompt = undefined;
+    runningSubagents.clear();
     parentWorking = !ctx.isIdle();
     await pi.exec("workmux", ["register-agent"]).catch(() => {});
     sessionActive = true;
@@ -102,11 +136,12 @@ export default function (pi: ExtensionAPI) {
     if (!sessionActive) return;
     const wasAborted = latestAssistantWasAborted(ctx);
     parentWorking = !ctx.isIdle() || wasAborted;
-    if (!wasAborted) await setStatus("done");
+    if (!wasAborted) await syncStatus();
   });
 
   pi.on("session_shutdown", async () => {
     sessionActive = false;
+    runningSubagents.clear();
     await writes;
   });
 }

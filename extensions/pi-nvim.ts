@@ -58,6 +58,7 @@ interface SnapshotCore {
   entries: SnapshotEntry[];
   model: string;
   working: boolean;
+  runningSubagents: number;
   queued: number;
   needsInput: boolean;
   contextPercent?: number;
@@ -100,6 +101,7 @@ interface Binding {
   generation: string;
   seq: number;
   model: string;
+  runningSubagentIds: Set<string>;
   needsInput: boolean;
   lastBranchIds: string[] | null;
   pendingBranchChanged: boolean;
@@ -401,11 +403,12 @@ function refreshState(rt: RuntimeState, b: Binding): SnapshotCore | null {
   }
   b.model = model;
 
-  let working = false;
+  const runningSubagents = b.runningSubagentIds.size;
+  let working = runningSubagents > 0;
   try {
-    working = !ctx.isIdle();
+    working = !ctx.isIdle() || runningSubagents > 0;
   } catch {
-    working = false;
+    // keep the subagent-derived state
   }
   let queued = 0;
   try {
@@ -431,6 +434,7 @@ function refreshState(rt: RuntimeState, b: Binding): SnapshotCore | null {
     entries: bounded,
     model,
     working,
+    runningSubagents,
     queued,
     needsInput: b.needsInput,
   };
@@ -581,6 +585,7 @@ async function teardownBinding(rt: RuntimeState): Promise<void> {
   b.pendingRequests.clear();
   b.entryRequestIds.clear();
   b.extensionDispatches.length = 0;
+  b.runningSubagentIds.clear();
 }
 
 function sendFrame(b: Binding, socket: net.Socket | null, obj: unknown): boolean {
@@ -626,6 +631,7 @@ function sendSnapshotCore(b: Binding, socket: net.Socket | null, core: SnapshotC
     entries: core.entries.map((entry) => ({ ...entry })),
     model: core.model,
     working: core.working,
+    runningSubagents: core.runningSubagents,
     queued: core.queued,
     needsInput: core.needsInput,
   };
@@ -1049,6 +1055,7 @@ function makeBinding(launch: LaunchConfig, ctx: ExtensionContext): Binding {
     generation: newGeneration(),
     seq: 0,
     model,
+    runningSubagentIds: new Set(),
     needsInput: false,
     lastBranchIds: null,
     pendingBranchChanged: false,
@@ -1068,6 +1075,32 @@ function makeBinding(launch: LaunchConfig, ctx: ExtensionContext): Binding {
 
 export default function (pi: ExtensionAPI) {
   const rt: RuntimeState = { pi, binding: null, exitHook: null };
+
+  function subagentId(event: unknown): string | null {
+    if (!event || typeof event !== "object") return null;
+    const id = (event as { id?: unknown }).id;
+    return typeof id === "string" && id.length > 0 ? id : null;
+  }
+
+  pi.events.on("subagents:started", (event: unknown) => {
+    const b = rt.binding;
+    if (!b || !b.active) return;
+    const id = subagentId(event);
+    if (!id) return;
+    b.runningSubagentIds.add(id);
+    scheduleSnapshot(rt, b);
+  });
+
+  function subagentFinished(event: unknown) {
+    const b = rt.binding;
+    if (!b || !b.active) return;
+    const id = subagentId(event);
+    if (!id || !b.runningSubagentIds.delete(id)) return;
+    scheduleSnapshot(rt, b);
+  }
+
+  pi.events.on("subagents:completed", subagentFinished);
+  pi.events.on("subagents:failed", subagentFinished);
 
   pi.on("session_start", async (_event, ctx) => {
     if (!isEligibleSession(ctx)) return;

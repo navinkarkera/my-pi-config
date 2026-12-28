@@ -34,6 +34,7 @@ test("agent roles pin providers, models and thinking levels", () => {
   assert.equal(flash.fields.extensions, "true");
   assert.match(flash.fields.exclude_extensions, /\bpi-nvim\b/);
   assert.match(flash.fields.exclude_extensions, /\bmind-guard\b/);
+  assert.match(flash.fields.exclude_extensions, /\bworkmux-status\b/);
   assert.equal(flash.fields.tools, undefined, "flash keeps the full built-in worker toolset");
   assert.ok(flash.fields.description.length > 0);
   assert.match(flash.body, /codemode/i);
@@ -45,6 +46,7 @@ test("agent roles pin providers, models and thinking levels", () => {
   assert.equal(strong.fields.extensions, "true");
   assert.match(strong.fields.exclude_extensions, /\bpi-nvim\b/);
   assert.match(strong.fields.exclude_extensions, /\bmind-guard\b/);
+  assert.match(strong.fields.exclude_extensions, /\bworkmux-status\b/);
   assert.equal(strong.fields.tools, undefined, "strong keeps the full built-in worker toolset");
   assert.ok(strong.fields.description.length > 0);
   assert.match(strong.body, /codemode/i);
