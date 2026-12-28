@@ -33,6 +33,7 @@ const ALL_TOOLS = [
   "web_search",
   "ffgrep",
   "fffind",
+  "mcp__vm_browser__browser_tabs",
   "Agent",
   "get_subagent_result",
   "steer_subagent",
@@ -134,12 +135,12 @@ test("active Mind exposes codemode only directly and only its exact file and age
     "stop_subagent",
     "list_subagents",
   ]);
-  for (const blocked of ["bash", "powershell", "grep", "find", "ls", "code_explore", "git", "ripgrep", "tool_search", "questionnaire", "web_search", "ffgrep", "fffind", "SubagentWorkflow", "workflow_stop", "delegate", "delegate_async", "worker"]) {
+  for (const blocked of ["bash", "powershell", "grep", "find", "ls", "code_explore", "git", "ripgrep", "tool_search", "questionnaire", "web_search", "ffgrep", "fffind", "mcp__vm_browser__browser_tabs", "SubagentWorkflow", "workflow_stop", "delegate", "delegate_async", "worker"]) {
     assert.equal(guard.active().includes(blocked), false, blocked + " is not active in Mind");
   }
 
   assert.equal(await guard.toolDecision("codemode"), undefined, "direct codemode is allowed");
-  for (const direct of ["read", "edit", "write", "bash", "Agent", "grep", "find", "ls", "code_explore", "git", "ripgrep", "tool_search", "SubagentWorkflow"]) {
+  for (const direct of ["read", "edit", "write", "bash", "Agent", "grep", "find", "ls", "code_explore", "git", "ripgrep", "tool_search", "mcp__vm_browser__browser_tabs", "SubagentWorkflow"]) {
     const decision = await guard.toolDecision(direct);
     assert.equal(decision?.block, true, "direct " + direct + " is blocked");
     assert.match(decision.reason, /codemode/i);
@@ -152,7 +153,7 @@ test("active Mind exposes codemode only directly and only its exact file and age
       "nested " + nested + " is allowed inside codemode",
     );
   }
-  for (const blocked of ["bash", "powershell", "grep", "find", "ls", "code_explore", "git", "ripgrep", "tool_search", "questionnaire", "web_search", "ffgrep", "fffind", "SubagentWorkflow", "workflow_stop", "codemode", "delegate", "delegate_async", "worker", "unknown_tool"]) {
+  for (const blocked of ["bash", "powershell", "grep", "find", "ls", "code_explore", "git", "ripgrep", "tool_search", "questionnaire", "web_search", "ffgrep", "fffind", "mcp__vm_browser__browser_tabs", "SubagentWorkflow", "workflow_stop", "codemode", "delegate", "delegate_async", "worker", "unknown_tool"]) {
     const decision = await guard.toolDecision(blocked, "codemode-call");
     assert.equal(decision?.block, true, "nested " + blocked + " is blocked");
     assert.match(decision.reason, /Worker|blocked/i);

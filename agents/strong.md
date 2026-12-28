@@ -3,7 +3,7 @@ name: strong
 description: Deep worker for architecture, ambiguous requirements, correctness-sensitive changes and hard debugging
 model: opencode-go/deepseek-v4.1-flash
 thinking: max
-extensions: true
+extensions: ["*", builtin:mcp]
 exclude_extensions: pi-nvim, mind-guard, workmux-status
 ---
 

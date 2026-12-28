@@ -2,8 +2,9 @@
 //
 // Pins the step 4 role registry and plugin settings: exact role models and
 // thinking levels, reviewer read-only/isolated profile, editor and guard
-// excluded from flash/strong, defaults/fallback/nesting/workflows/scheduling
-// disabled, and the tested plugin version pinned in settings.
+// excluded from flash/strong, builtin:mcp loaded by workers only,
+// defaults/fallback/nesting/workflows/scheduling disabled, and the tested
+// plugin version pinned in settings.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -26,12 +27,20 @@ function frontmatter(path) {
   return { fields, body: match[2].trim() };
 }
 
+function extensionEntries(fields) {
+  const raw = fields.extensions?.trim();
+  if (raw === "true") return ["*"];
+  if (raw === "false") return [];
+  const inner = raw.startsWith("[") && raw.endsWith("]") ? raw.slice(1, -1) : raw;
+  return inner.split(",").map((item) => item.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
+}
+
 test("agent roles pin providers, models and thinking levels", () => {
   const flash = frontmatter("agents/flash.md");
   assert.equal(flash.fields.name, "flash");
   assert.equal(flash.fields.model, "opencode-go/deepseek-v4.1-flash");
   assert.equal(flash.fields.thinking, "low");
-  assert.equal(flash.fields.extensions, "true");
+  assert.deepEqual(extensionEntries(flash.fields), ["*", "builtin:mcp"], "flash keeps other extensions and loads builtin:mcp");
   assert.match(flash.fields.exclude_extensions, /\bpi-nvim\b/);
   assert.match(flash.fields.exclude_extensions, /\bmind-guard\b/);
   assert.match(flash.fields.exclude_extensions, /\bworkmux-status\b/);
@@ -43,7 +52,7 @@ test("agent roles pin providers, models and thinking levels", () => {
   assert.equal(strong.fields.name, "strong");
   assert.equal(strong.fields.model, "opencode-go/deepseek-v4.1-flash");
   assert.equal(strong.fields.thinking, "max");
-  assert.equal(strong.fields.extensions, "true");
+  assert.deepEqual(extensionEntries(strong.fields), ["*", "builtin:mcp"], "strong keeps other extensions and loads builtin:mcp");
   assert.match(strong.fields.exclude_extensions, /\bpi-nvim\b/);
   assert.match(strong.fields.exclude_extensions, /\bmind-guard\b/);
   assert.match(strong.fields.exclude_extensions, /\bworkmux-status\b/);
@@ -57,6 +66,7 @@ test("agent roles pin providers, models and thinking levels", () => {
   assert.equal(reviewer.fields.thinking, "high");
   assert.equal(reviewer.fields.tools, "read");
   assert.equal(reviewer.fields.extensions, "false");
+  assert.deepEqual(extensionEntries(reviewer.fields), [], "reviewer loads no extensions or MCP tools");
   assert.equal(reviewer.fields.isolated, "true");
   assert.ok(reviewer.fields.description.length > 0);
   assert.match(reviewer.body, /read/i);

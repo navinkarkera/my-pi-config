@@ -3,7 +3,7 @@ name: flash
 description: Fast scoped worker for discovery, focused implementation, tests and mechanical checks
 model: opencode-go/deepseek-v4.1-flash
 thinking: low
-extensions: true
+extensions: ["*", builtin:mcp]
 exclude_extensions: pi-nvim, mind-guard, workmux-status
 ---
 

@@ -78,5 +78,12 @@
       "npm:opensec-pi-subagents@0.23.2"
     ],
     "packagesOverlay": true
+  },
+  "remoteControl": {
+    "enabled": true,
+    "tunnel": "off",
+    "service": {
+      "tunnel": "off"
+    }
   }
 }
