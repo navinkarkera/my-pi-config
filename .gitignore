@@ -20,8 +20,6 @@ tmp/
 /.pi
 /.billion-context-pi-update-check-749f6fc76d80
 /bin/*
-!/bin/mind-worker-launcher
-!/bin/mind-worker-dashboard
 # Shipped Arch-host installer (not a generated helper): must stay tracked.
 !/bin/install-pi-ntfy-notify
 /pi-web
@@ -38,3 +36,4 @@ tmp/
 /missions
 /mcp-auth.json
 /cache/jiti
+/opensec/codemode/

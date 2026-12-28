@@ -9,38 +9,12 @@ git clone <this-repo> ~/.pi/agent
 pi
 ```
 
-## Mind-worker hosting (mindmux)
+## Mind
 
-Mind and its workers are hosted by `mindmux`, a separate Go supervisor that is not part of this
-repository: this repo carries only the Pi extension. Install the binary on `PATH` (it is built from
-`~/work/mindmux` and currently lives at `~/.local/share/go/bin/mindmux`) and bind it in tmux. The
-dotfiles binding is `C-a p` in the invoking pane's session (`tmux.conf:73`):
-
-```tmux
-bind p run-shell -c '#{pane_current_path}' 'TMUX_PANE=#{pane_id} mindmux start >/dev/null'
-```
-
-- `mindmux start [--force]` starts or focuses the one Mind for that tmux session.
-- `printf '%s' "$TEXT" | mindmux send` appends to that Mind's editor draft and never submits it.
-- `mindmux check-stopped --cwd "$PWD"` is the read-only worktree/directory-removal safety guard: it
-  answers whether this directory may be removed, and stops nothing itself.
-
-`mindmux start` here runs on-demand: it seeds no Workers, and Mind assigns one only when a task
-needs it. The seeded prewarmed flow (`MINDMUX_ON_DEMAND=0`) and supervisors older than the
-on-demand adapter are unsupported.
-
-`mindmux` owns placement, generations and process lifetime, and passes `MINDMUX_*` plus the
-`PI_MIND_WORKER_*` role identity into every process it launches. The extension keeps what it always
-did — task scheduling, delegation to workers and their results — and speaks the adapter socket plus
-the private draft socket. There is no `hc` (Herdr core) or launcher-managed `tmux` fallback in the
-TypeScript: with no adapter env, no pool is pinned and burst spawns are refused.
-
-Manual `/be-mind` / `/be-worker` role restore remains available. The remaining legacy files are
-intentional remnants: `bin/mind-worker-launcher` is only a `mindmux` compatibility shim, and
-`tmux-cleanup.mjs` is only a read-only legacy removal guard.
-
-Pools started by the retired launcher are not adopted: quit their Mind normally, then start the
-session with `mindmux start`. Nothing in this repo stops or kills a process for you.
+Mind runs as a native Pi TUI with a Neovim Markdown view. Delegation uses the pinned
+`opensec-pi-subagents` package with profiles in `agents/{flash,strong,reviewer}.md` and
+`subagents.json`; `extensions/mind-guard.ts` restricts the main Mind tools. Neovim owns the
+private per-Mind socket and project routing.
 
 `PI_CODING_AGENT_DIR` relocates the agent dir (state, config, sessions) together, following pi's
 `getAgentDir`: a literal `~` or `~/` expands and the value is never trimmed. A relative or

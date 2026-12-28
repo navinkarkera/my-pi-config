@@ -32,47 +32,27 @@ function execWithPrompt(args: string[], prompt: PendingPrompt): Promise<number> 
 }
 
 export default function (pi: ExtensionAPI) {
-  // mindmux starts every worker pi with the Mind's pane still in TMUX_PANE, so a
-  // worker's write would land on the Mind's window (a finished worker then shows
-  // "done" while Mind is still busy). A worker pane owns no window of its own.
-  if (process.env.PI_MIND_WORKER_ROLE === "worker") return;
-
   let sessionActive = false;
   let parentWorking = false;
-  let activeCount: number | undefined;
-  let unsubscribe: (() => void) | undefined;
   let writes = Promise.resolve();
-  let lastStatus: string | undefined;
   let pendingPrompt: PendingPrompt | undefined;
 
   function setStatus(status: string) {
-    const deduplicate = activeCount !== undefined;
-    // A pending prompt rides the next `working` report, even a repeated one.
+    // A pending prompt rides the next `working` report.
     const prompt = status === "working" ? pendingPrompt : undefined;
     if (prompt) pendingPrompt = undefined;
     // Event bus callbacks are not awaited by pi. Serialize external writes so an
     // older command cannot finish after a newer status and overwrite it.
     writes = writes.then(async () => {
-      if (deduplicate && status === lastStatus && !prompt) return;
       const args = ["set-window-status", status];
       try {
-        const code = prompt
-          ? await execWithPrompt(args, prompt)
-          : (await pi.exec("workmux", args)).code;
-        lastStatus = code === 0 ? status : undefined;
+        if (prompt) await execWithPrompt(args, prompt);
+        else await pi.exec("workmux", args);
       } catch {
-        lastStatus = undefined;
+        // Workmux may not be active; status is best-effort.
       }
     });
     return writes;
-  }
-
-  function isWorking() {
-    return parentWorking || (activeCount ?? 0) > 0;
-  }
-
-  function reportActivity() {
-    return setStatus(isWorking() ? "working" : "done");
   }
 
   function latestAssistantWasAborted(ctx: ExtensionContext) {
@@ -95,24 +75,12 @@ export default function (pi: ExtensionAPI) {
   }
 
   pi.on("session_start", async (_event, ctx) => {
-    unsubscribe?.();
     sessionActive = false;
     await writes;
-    activeCount = undefined;
-    lastStatus = undefined;
     pendingPrompt = undefined;
     parentWorking = !ctx.isIdle();
     await pi.exec("workmux", ["register-agent"]).catch(() => {});
     sessionActive = true;
-    unsubscribe = pi.events.on("suba:activity", (data) => {
-      if (!sessionActive || !data || typeof data !== "object") return;
-      const count = (data as { activeCount?: unknown }).activeCount;
-      if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) return;
-      activeCount = count;
-      return reportActivity();
-    });
-    // The publisher may have restored children before this handler subscribed.
-    pi.events.emit("suba:activity:request", {});
     await writes;
   });
 
@@ -121,7 +89,7 @@ export default function (pi: ExtensionAPI) {
     pendingPrompt = { text: event.text, cwd: ctx.cwd };
     // Steering and follow-up messages are handled inside the running agent
     // loop, which starts no new `agent_start`.
-    if (isWorking()) await setStatus("working");
+    if (parentWorking) await setStatus("working");
   });
 
   pi.on("agent_start", async () => {
@@ -134,19 +102,11 @@ export default function (pi: ExtensionAPI) {
     if (!sessionActive) return;
     const wasAborted = latestAssistantWasAborted(ctx);
     parentWorking = !ctx.isIdle() || wasAborted;
-    if (activeCount !== undefined) {
-      await reportActivity();
-    } else if (!wasAborted) {
-      await setStatus("done");
-    }
+    if (!wasAborted) await setStatus("done");
   });
 
   pi.on("session_shutdown", async () => {
-    unsubscribe?.();
-    unsubscribe = undefined;
-    const wasActive = sessionActive;
     sessionActive = false;
-    if (wasActive && activeCount !== undefined) await setStatus("done");
     await writes;
   });
 }

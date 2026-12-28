@@ -1,0 +1,11 @@
+{
+  "disableDefaultAgents": true,
+  "fallbackSubagent": "none",
+  "allowModelOverride": false,
+  "maxSubagentDepth": 0,
+  "workflowsEnabled": false,
+  "schedulingEnabled": false,
+  "worktreeIsolation": false,
+  "agentMentions": "off",
+  "strictAgentFiles": true
+}
