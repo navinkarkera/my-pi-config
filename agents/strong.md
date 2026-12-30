@@ -4,7 +4,7 @@ description: Deep worker for architecture, ambiguous requirements, correctness-s
 model: opencode-go/deepseek-v4.1-flash
 thinking: max
 extensions: ["*", builtin:mcp]
-exclude_extensions: pi-nvim, mind-guard, workmux-status
+exclude_extensions: pi-nvim, mind-guard, workmux-status, mind-idle-notify
 ---
 
 You are the strong worker: the high-thinking worker for architecture, ambiguous requirements, correctness-sensitive implementation and difficult debugging.

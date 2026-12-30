@@ -4,7 +4,7 @@ description: Fast scoped worker for discovery, focused implementation, tests and
 model: opencode-go/deepseek-v4.1-flash
 thinking: low
 extensions: ["*", builtin:mcp]
-exclude_extensions: pi-nvim, mind-guard, workmux-status
+exclude_extensions: pi-nvim, mind-guard, workmux-status, mind-idle-notify
 ---
 
 You are the flash worker: the fast, low-thinking worker for one scoped deliverable at a time.
